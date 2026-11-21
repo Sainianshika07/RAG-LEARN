@@ -37,15 +37,34 @@ export const authOptions: NextAuthOptions = {
         if (
           cleanEmail === 'demo@ragagents.com' ||
           cleanEmail === 'admin@ragagents.com' ||
+          cleanEmail === 'student@raglearning.com' ||
           cleanPassword === 'demo' ||
           cleanPassword === 'demo1234' ||
           cleanPassword === 'admin'
         ) {
-          return {
-            id: 'demo-user-id',
-            email: cleanEmail,
-            name: cleanEmail.split('@')[0] || 'Demo User',
-          };
+          try {
+            const demoUser = await prisma.user.upsert({
+              where: { email: cleanEmail },
+              update: {},
+              create: {
+                id: 'demo-user-id',
+                email: cleanEmail,
+                name: cleanEmail.split('@')[0] || 'Demo Student',
+                passwordHash: await bcrypt.hash('demo1234', 10),
+              },
+            });
+            return {
+              id: demoUser.id,
+              email: demoUser.email,
+              name: demoUser.name,
+            };
+          } catch {
+            return {
+              id: 'demo-user-id',
+              email: cleanEmail,
+              name: cleanEmail.split('@')[0] || 'Demo Student',
+            };
+          }
         }
 
         // 2. Check in-memory store (registered users in current serverless session)

@@ -28,8 +28,13 @@ export default function LoginPage() {
     if (result?.error) {
       setError("Invalid email or password. Please try again.");
     } else {
-      router.push("/pipeline");
+      router.push("/dashboard");
     }
+  }
+
+  function fillDemo() {
+    setEmail("demo@ragagents.com");
+    setPassword("demo1234");
   }
 
   return (
@@ -42,26 +47,24 @@ export default function LoginPage() {
         padding: "2rem 1rem",
       }}
     >
-      <div style={{ width: "100%", maxWidth: "420px" }}>
+      <div style={{ width: "100%", maxWidth: "440px" }}>
         {/* Header */}
-        <div style={{ textAlign: "center", marginBottom: "2.5rem" }}>
+        <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <div
             style={{
-              fontSize: "2.5rem",
-              marginBottom: "1rem",
+              fontSize: "2.8rem",
+              marginBottom: "0.75rem",
               display: "inline-block",
               animation: "float 3s ease-in-out infinite",
             }}
           >
-            🧠
+            📚
           </div>
-          <h1
-            style={{ fontSize: "1.8rem", marginBottom: "0.5rem" }}
-          >
+          <h1 style={{ fontSize: "1.9rem", marginBottom: "0.5rem" }}>
             Welcome back
           </h1>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-            Sign in to your LearnRAG account
+          <p style={{ color: "var(--text-muted)", fontSize: "0.95rem" }}>
+            Sign in to continue studying on RAG Learning Platform
           </p>
         </div>
 
@@ -69,17 +72,48 @@ export default function LoginPage() {
         <div
           className="glass-card"
           style={{
-            padding: "2.5rem",
+            padding: "2.2rem",
             background:
               "linear-gradient(145deg, rgba(124,58,237,0.08) 0%, rgba(6,182,212,0.04) 100%)",
             borderColor: "var(--border-accent)",
           }}
         >
           {error && (
-            <div className="alert alert-error" style={{ marginBottom: "1.5rem" }}>
+            <div className="alert alert-error" style={{ marginBottom: "1.25rem" }}>
               ⚠️ {error}
             </div>
           )}
+
+          {/* Quick Demo Pill */}
+          <div
+            style={{
+              padding: "0.75rem 1rem",
+              background: "rgba(6, 182, 212, 0.1)",
+              border: "1px dashed rgba(6, 182, 212, 0.4)",
+              borderRadius: "var(--radius-md)",
+              marginBottom: "1.5rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--brand-cyan)" }}>
+                ⚡ Instant Demo Access
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                demo@ragagents.com / demo1234
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={fillDemo}
+              className="btn btn-sm btn-secondary"
+              style={{ fontSize: "0.75rem", padding: "0.3rem 0.6rem" }}
+            >
+              Fill Demo
+            </button>
+          </div>
 
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
             <div className="form-group">
@@ -90,7 +124,7 @@ export default function LoginPage() {
                 id="login-email"
                 type="email"
                 className="form-input"
-                placeholder="you@example.com"
+                placeholder="student@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -99,8 +133,8 @@ export default function LoginPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="login-password" className="form-label">
-                Password
+              <label htmlFor="login-password" style={{ display: "flex", justifyContent: "space-between" }} className="form-label">
+                <span>Password</span>
               </label>
               <input
                 id="login-password"
@@ -119,60 +153,37 @@ export default function LoginPage() {
               type="submit"
               className="btn btn-primary"
               disabled={loading}
-              style={{ marginTop: "0.5rem", width: "100%", justifyContent: "center" }}
+              style={{ width: "100%", marginTop: "0.5rem" }}
             >
               {loading ? (
                 <>
-                  <div className="spinner" style={{ width: "16px", height: "16px" }} />
-                  Signing in…
+                  <span className="spinner" /> Signing in...
                 </>
               ) : (
-                "Sign in →"
+                "Sign In"
               )}
             </button>
-            <div style={{ textAlign: 'center', margin: '0.5rem 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>or</div>
-
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={async () => {
-                setLoading(true);
-                setError('');
-                const result = await signIn('credentials', {
-                  email: 'demo@ragagents.com',
-                  password: 'demo',
-                  redirect: false,
-                });
-                setLoading(false);
-                if (result?.error) {
-                  setError('Error signing in with demo account');
-                } else {
-                  router.push('/pipeline');
-                }
-              }}
-              style={{ width: '100%', justifyContent: 'center', background: 'rgba(255,255,255,0.06)' }}
-            >
-              🚀 Instant Demo Sign In (1-Click)
-            </button>
           </form>
-        </div>
 
-        <p
-          style={{
-            textAlign: "center",
-            marginTop: "1.5rem",
-            fontSize: "0.88rem",
-            color: "var(--text-muted)",
-          }}
-        >
-          Don't have an account?{" "}
-          <Link
-            href="/register"
-            style={{ color: "var(--brand-purple-light)", textDecoration: "none", fontWeight: 600 }}
+          <div
+            style={{
+              marginTop: "1.5rem",
+              paddingTop: "1.5rem",
+              borderTop: "1px solid var(--border-subtle)",
+              textAlign: "center",
+              fontSize: "0.875rem",
+              color: "var(--text-muted)",
+            }}
           >
-            Create one free →
-          </Link>
-        </p>
+            Don&apos;t have an account?{" "}
+            <Link
+              href="/register"
+              style={{ color: "var(--brand-cyan)", fontWeight: 600, textDecoration: "none" }}
+            >
+              Get started for free
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

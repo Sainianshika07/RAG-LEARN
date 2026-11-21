@@ -1,0 +1,133 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { z } from "zod";
+
+export const dynamic = "force-dynamic";
+
+const CreateCourseSchema = z.object({
+  title: z.string().min(1, "Course title is required").max(100),
+  description: z.string().max(500).optional().default(""),
+  color: z.string().optional().default("#7c3aed"),
+  icon: z.string().optional().default("📚"),
+});
+
+export async function GET() {
+  try {
+    const session = await getServerSession(authOptions);
+    const userId = (session?.user as { id?: string })?.id;
+
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const courses = await prisma.course.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        documents: {
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            pageCount: true,
+            chunkCount: true,
+            createdAt: true,
+          },
+        },
+        _count: {
+          select: {
+            documents: true,
+            quizzes: true,
+            flashcards: true,
+            chatSessions: true,
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    // Count due flashcards per course
+    const coursesWithStats = await Promise.all(
+      courses.map(async (c) => {
+        const dueFlashcards = await prisma.flashcard.count({
+          where: {
+            courseId: c.id,
+            userId,
+            nextReviewAt: { lte: now },
+          },
+        });
+        return {
+          ...c,
+          dueFlashcards,
+        };
+      })
+    );
+
+    return NextResponse.json({ courses: coursesWithStats });
+  } catch (error) {
+    console.error("GET /api/courses error:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch courses" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    const userId = (session?.user as { id?: string })?.id;
+
+    if (!userId || !session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Ensure user row exists in db (e.g. for demo user or freshly signed in)
+    try {
+      await prisma.user.upsert({
+        where: { id: userId },
+        update: {},
+        create: {
+          id: userId,
+          email: session.user?.email || `${userId}@raglearning.com`,
+          name: session.user?.name || "Student",
+          passwordHash: "oauth-or-demo-hash",
+        },
+      });
+    } catch {
+      // User may already exist
+    }
+
+    const body = await request.json();
+    const validated = CreateCourseSchema.safeParse(body);
+
+    if (!validated.success) {
+      return NextResponse.json(
+        { error: validated.error.issues[0]?.message || "Invalid input" },
+        { status: 400 }
+      );
+    }
+
+    const { title, description, color, icon } = validated.data;
+
+    const course = await prisma.course.create({
+      data: {
+        userId,
+        title: title.trim(),
+        description: description?.trim(),
+        color,
+        icon,
+      },
+    });
+
+    return NextResponse.json({ course }, { status: 201 });
+  } catch (error) {
+    console.error("POST /api/courses error:", error);
+    return NextResponse.json(
+      { error: "Failed to create course" },
+      { status: 500 }
+    );
+  }
+}

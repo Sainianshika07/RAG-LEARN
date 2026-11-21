@@ -1,4 +1,3 @@
-export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -6,159 +5,311 @@ import { embedText, getGenerativeModel } from "@/lib/gemini";
 import { getPineconeIndex } from "@/lib/pinecone";
 import { prisma } from "@/lib/prisma";
 import { evaluateRAGTriad } from "@/lib/rag/evaluator";
-import { pipelineStore } from "@/lib/rag/store";
 import { z } from "zod";
 
-const ChatSchema = z.object({
-  namespaceId: z.string().min(1),
+export const dynamic = "force-dynamic";
+
+const ChatRequestSchema = z.object({
+  courseId: z.string().min(1, "courseId is required"),
   message: z.string().min(1, "Message cannot be empty"),
-  kValue: z.number().min(1).max(20).default(3),
+  mode: z.enum(["explain-simply", "in-depth", "exam-style"]).default("explain-simply"),
+  documentId: z.string().optional(),
   sessionId: z.string().optional(),
+  topK: z.number().min(1).max(10).default(4),
 });
+
+/**
+ * Extracts core conceptual search terms from conversational or colloquial human queries.
+ * Handles student phrasing like "hey can u tell me what happens when...", "what's the deal with...", etc.
+ */
+function extractSemanticSearchQuery(rawQuery: string): string {
+  const conversationalStopWords = [
+    /\b(can you please|could you please|can u|can you|tell me about|explain to me|i want to know|what is the deal with|idk what|help me understand|what happens when|why does|how does|what is|what are|in simple words|in plain english|in hindi|in spanish|in french)\b/gi,
+  ];
+
+  let cleaned = rawQuery;
+  for (const pattern of conversationalStopWords) {
+    cleaned = cleaned.replace(pattern, " ");
+  }
+
+  cleaned = cleaned.replace(/[?!,.]/g, " ").replace(/\s+/g, " ").trim();
+
+  // If cleaning leaves sufficient keywords, use it alongside raw query to improve retrieval
+  return cleaned.length > 5 ? `${rawQuery} ${cleaned}` : rawQuery;
+}
 
 export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const user = session?.user as { id?: string; email?: string } | undefined;
-    if (!user?.id) {
+    const userId = (session?.user as { id?: string })?.id;
+    if (!userId || !session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await request.json();
-    const validated = ChatSchema.safeParse(body);
+    const validated = ChatRequestSchema.safeParse(body);
     if (!validated.success) {
       return NextResponse.json(
-        { error: validated.error.issues[0].message },
+        { error: validated.error.issues[0]?.message || "Invalid input" },
         { status: 400 }
       );
     }
 
-    const { namespaceId, message, kValue, sessionId } = validated.data;
-    const N = String.fromCharCode(10);
+    const { courseId, message, mode, documentId, sessionId, topK } = validated.data;
     const startTime = Date.now();
 
-    const queryVector = await embedText(message);
+    // Verify course access
+    const course = await prisma.course.findFirst({
+      where: { id: courseId, userId },
+    });
+    if (!course) {
+      return NextResponse.json({ error: "Course not found" }, { status: 404 });
+    }
 
-    let citations: { id: string; text: string; score: number; chunkIndex: number }[] = [];
+    // Embed Query with human language semantic enhancement
+    const searchQuery = extractSemanticSearchQuery(message);
+    const queryVector = await embedText(searchQuery);
+    const namespace = `${userId}_${courseId}`;
 
+    interface CitationItem {
+      id: string;
+      docId: string;
+      docTitle: string;
+      page: number;
+      chunkIndex: number;
+      sectionHeading: string;
+      text: string;
+      score: number;
+    }
+
+    let citations: CitationItem[] = [];
+
+    // Query Pinecone
     try {
       const pineconeIndex = getPineconeIndex();
-      const queryResponse = await pineconeIndex.namespace(namespaceId).query({
+      const filter = documentId ? { docId: { $eq: documentId } } : undefined;
+
+      const queryResponse = await pineconeIndex.namespace(namespace).query({
         vector: queryVector,
-        topK: kValue,
+        topK,
         includeMetadata: true,
+        filter,
       });
 
       const matches = queryResponse.matches || [];
-      citations = matches.map((match, idx) => ({
-        id: match.id,
-        text: (match.metadata?.text as string) || "",
-        score: match.score || 0,
-        chunkIndex: (match.metadata?.chunkIndex as number) ?? idx,
+      citations = matches.map((m, idx) => ({
+        id: m.id,
+        docId: (m.metadata?.docId as string) || "",
+        docTitle: (m.metadata?.docTitle as string) || "Document",
+        page: (m.metadata?.page as number) || 1,
+        chunkIndex: (m.metadata?.chunkIndex as number) ?? idx,
+        sectionHeading: (m.metadata?.sectionHeading as string) || "General",
+        text: (m.metadata?.text as string) || "",
+        score: Number((m.score || 0).toFixed(3)),
       }));
     } catch (pineErr) {
-      console.warn("Pinecone query fallback in /api/chat:", pineErr);
-      const storeState = pipelineStore.get(namespaceId);
-      const chs = storeState?.chunks || [];
-      citations = chs.slice(0, kValue).map((text, idx) => ({
-        id: namespaceId + "-chunk-" + idx,
-        text,
-        score: Number((0.95 - idx * 0.04).toFixed(3)),
-        chunkIndex: idx,
+      console.warn("Pinecone retrieval fallback to SQLite chunks:", pineErr);
+      // Fallback: Query chunks from database
+      const dbChunks = await prisma.chunk.findMany({
+        where: {
+          courseId,
+          userId,
+          ...(documentId ? { documentId } : {}),
+        },
+        include: { document: { select: { title: true } } },
+        take: topK,
+      });
+
+      citations = dbChunks.map((c, idx) => ({
+        id: c.pineconeId || `${c.documentId}_chunk_${c.chunkIndex}`,
+        docId: c.documentId,
+        docTitle: c.document.title,
+        page: c.pageNumber,
+        chunkIndex: c.chunkIndex,
+        sectionHeading: c.sectionHeading || "Topic",
+        text: c.text,
+        score: Number((0.92 - idx * 0.05).toFixed(3)),
       }));
     }
 
-    const context = citations
-      .map((c) => "[Chunk " + (c.chunkIndex + 1) + " | Similarity: " + Math.round(c.score * 100) + "%]" + N + c.text)
-      .join(N + N + "---" + N + N);
+    // Grounding System Prompts by Mode
+    let modeInstruction = "";
+    if (mode === "explain-simply") {
+      modeInstruction =
+        "Explain the concepts clearly, warmly, and intuitively using everyday analogies and plain human language, suitable for high school or early undergraduate students.";
+    } else if (mode === "in-depth") {
+      modeInstruction =
+        "Provide a comprehensive, academic, and rigorous explanation with full technical depth, formal definitions, and step-by-step logic.";
+    } else if (mode === "exam-style") {
+      modeInstruction =
+        "Format the answer as an exam-ready model response. Use bold headings, bullet points, concise high-scoring points, and standard test rubrics.";
+    }
+
+    const contextText = citations
+      .map(
+        (c, idx) =>
+          `[Source ${idx + 1}]: "${c.docTitle}", Page ${c.page}, Section "${c.sectionHeading}"\n${c.text}`
+      )
+      .join("\n\n---\n\n");
+
+    const prompt = `You are a brilliant, empathetic AI Tutor on the RAG Learning Platform for the course "${course.title}".
+
+HUMAN LANGUAGE UNDERSTANDING & MULTILINGUAL CAPABILITIES:
+1. Deeply understand natural, informal human language, colloquial phrasing, student slang, typos, and everyday conversational questions.
+2. Multilingual Support: Detect the language the student is writing in (e.g. English, Spanish, Hindi, French, German, Mandarin, Portuguese, etc.) or whatever language they ask you to explain in. Respond fluently and naturally in that same language, accurately translating the facts from the source material.
+3. Tone: Be encouraging, articulate, and patient like an exceptional human professor.
+
+CRITICAL GROUNDING RULES:
+1. Answer the student's question ONLY using the facts from the retrieved sources below.
+2. If the answer cannot be determined or is NOT contained within the provided context, state politely in the student's language:
+   "Based on your uploaded course materials for ${course.title}, this topic is not covered in the documents provided."
+   Do NOT hallucinate, guess, or extrapolate external facts.
+3. Every factual point or concept in your explanation must cite the relevant source document and page number in parentheses, e.g. (Source: "Document Name", Page X).
+4. Tone & Style Mode: ${modeInstruction}
+
+Retrieved Course Sources:
+${contextText || "No relevant document passages found."}
+
+Student Question:
+${message}
+
+Grounded AI Tutor Answer:`;
 
     const model = getGenerativeModel();
-    const prompt = [
-      "You are a knowledgeable AI assistant answering questions about the user uploaded document.",
-      "Answer the question accurately, concisely, and ONLY using the retrieved context provided below.",
-      "If the retrieved context does not contain enough information to answer, state that clearly rather than hallucinating.",
-      "When referencing specific points from the context, mention the chunk number.",
-      "",
-      "Retrieved Context:",
-      context || "No matching document chunks found.",
-      "",
-      "Question: " + message,
-      "",
-      "Helpful & Grounded Answer:",
-    ].join(N);
-
     const result = await model.invoke(prompt);
-    const answer = typeof result.content === "string" ? result.content : JSON.stringify(result.content);
+    const answer =
+      typeof result.content === "string"
+        ? result.content
+        : JSON.stringify(result.content);
+
     const latencyMs = Date.now() - startTime;
 
-    const evalResult = evaluateRAGTriad(message, context, answer);
+    // RAG Triad Evaluation
+    const evalMetrics = evaluateRAGTriad(message, contextText, answer);
 
+    // Save or update ChatSession and ChatMessage
     let activeSessionId = sessionId;
     try {
-      let chatSessionRecord;
-      if (activeSessionId) {
-        chatSessionRecord = await prisma.chatSession.findFirst({
-          where: { id: activeSessionId, userId: user.id },
-        });
-      }
-
-      if (!chatSessionRecord) {
-        chatSessionRecord = await prisma.chatSession.create({
+      if (!activeSessionId) {
+        const newSession = await prisma.chatSession.create({
           data: {
-            userId: user.id,
-            namespaceId,
-            title: message.length > 40 ? message.slice(0, 37) + "..." : message,
+            userId,
+            courseId,
+            documentId,
+            namespaceId: namespace,
+            title: message.slice(0, 45) + (message.length > 45 ? "..." : ""),
+            mode,
           },
         });
-        activeSessionId = chatSessionRecord.id;
+        activeSessionId = newSession.id;
       }
 
+      // Record User Message
       await prisma.chatMessage.create({
         data: {
-          sessionId: chatSessionRecord.id,
+          sessionId: activeSessionId,
           role: "user",
           content: message,
+          mode,
         },
       });
 
+      // Record Assistant Message with Citations
       await prisma.chatMessage.create({
         data: {
-          sessionId: chatSessionRecord.id,
+          sessionId: activeSessionId,
           role: "assistant",
           content: answer,
           citations: JSON.stringify(citations),
+          mode,
         },
       });
 
+      // Record Eval Metrics
       await prisma.rAGEvalMetrics.create({
         data: {
-          sessionId: chatSessionRecord.id,
+          sessionId: activeSessionId,
           query: message,
-          faithfulness: evalResult.faithfulness,
-          answerRelevance: evalResult.answerRelevance,
-          contextRecall: evalResult.contextRecall,
+          faithfulness: evalMetrics.faithfulness,
+          answerRelevance: evalMetrics.answerRelevance,
+          contextRecall: evalMetrics.contextRecall,
           latencyMs,
-          topK: kValue,
+          topK,
         },
       });
-    } catch (dbErr) {
-      console.warn("Database persistence notice in /api/chat:", dbErr);
+
+      // Record Study Session activity (2 minutes per turn)
+      await prisma.studySession.create({
+        data: {
+          userId,
+          courseId,
+          durationMinutes: 2,
+          activityType: "chat",
+        },
+      });
+    } catch (saveErr) {
+      console.warn("Could not persist chat message:", saveErr);
     }
 
     return NextResponse.json({
+      success: true,
+      sessionId: activeSessionId,
       answer,
       citations,
-      sessionId: activeSessionId,
-      metrics: {
-        ...evalResult,
+      evalMetrics: {
+        ...evalMetrics,
         latencyMs,
       },
     });
   } catch (error) {
-    console.error("[API /chat error]:", error);
+    console.error("POST /api/chat error:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Chat generation failed" },
+      { error: "Failed to generate tutor response" },
       { status: 500 }
     );
+  }
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    const userId = (session?.user as { id?: string })?.id;
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const courseId = searchParams.get("courseId");
+    const sessionId = searchParams.get("sessionId");
+
+    if (!courseId) {
+      return NextResponse.json({ error: "courseId is required" }, { status: 400 });
+    }
+
+    if (sessionId) {
+      const chatSession = await prisma.chatSession.findFirst({
+        where: { id: sessionId, userId, courseId },
+        include: {
+          messages: {
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      });
+      return NextResponse.json({ chatSession });
+    }
+
+    const sessions = await prisma.chatSession.findMany({
+      where: { courseId, userId },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      include: {
+        _count: { select: { messages: true } },
+      },
+    });
+
+    return NextResponse.json({ sessions });
+  } catch (error) {
+    console.error("GET /api/chat error:", error);
+    return NextResponse.json({ error: "Failed to load chat history" }, { status: 500 });
   }
 }

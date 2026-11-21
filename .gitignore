@@ -7,3 +7,13 @@ prisma/dev.db-journal
 .DS_Store
 
 .vercel
+
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+tsconfig.tsbuildinfo
+
+
+nul

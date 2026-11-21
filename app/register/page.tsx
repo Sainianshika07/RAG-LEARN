@@ -18,7 +18,6 @@ export default function RegisterPage() {
     setError("");
     setLoading(true);
 
-    // Register
     const res = await fetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -33,7 +32,6 @@ export default function RegisterPage() {
       return;
     }
 
-    // Auto sign-in after registration
     const signInResult = await signIn("credentials", {
       email,
       password,
@@ -45,7 +43,7 @@ export default function RegisterPage() {
     if (signInResult?.error) {
       router.push("/login");
     } else {
-      router.push("/pipeline");
+      router.push("/dashboard");
     }
   }
 
@@ -59,24 +57,24 @@ export default function RegisterPage() {
         padding: "2rem 1rem",
       }}
     >
-      <div style={{ width: "100%", maxWidth: "420px" }}>
+      <div style={{ width: "100%", maxWidth: "440px" }}>
         {/* Header */}
-        <div style={{ textAlign: "center", marginBottom: "2.5rem" }}>
+        <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <div
             style={{
-              fontSize: "2.5rem",
-              marginBottom: "1rem",
+              fontSize: "2.8rem",
+              marginBottom: "0.75rem",
               display: "inline-block",
               animation: "float 3s ease-in-out infinite",
             }}
           >
             🚀
           </div>
-          <h1 style={{ fontSize: "1.8rem", marginBottom: "0.5rem" }}>
+          <h1 style={{ fontSize: "1.9rem", marginBottom: "0.5rem" }}>
             Create your account
           </h1>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-            Start building RAG pipelines in minutes
+          <p style={{ color: "var(--text-muted)", fontSize: "0.95rem" }}>
+            Start learning smarter with AI grounded in your own material
           </p>
         </div>
 
@@ -84,48 +82,44 @@ export default function RegisterPage() {
         <div
           className="glass-card"
           style={{
-            padding: "2.5rem",
+            padding: "2.2rem",
             background:
               "linear-gradient(145deg, rgba(124,58,237,0.08) 0%, rgba(6,182,212,0.04) 100%)",
             borderColor: "var(--border-accent)",
           }}
         >
           {error && (
-            <div className="alert alert-error" style={{ marginBottom: "1.5rem" }}>
+            <div className="alert alert-error" style={{ marginBottom: "1.25rem" }}>
               ⚠️ {error}
             </div>
           )}
 
-          <form
-            onSubmit={handleSubmit}
-            style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}
-          >
+          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
             <div className="form-group">
-              <label htmlFor="register-name" className="form-label">
+              <label htmlFor="reg-name" className="form-label">
                 Full Name
               </label>
               <input
-                id="register-name"
+                id="reg-name"
                 type="text"
                 className="form-input"
-                placeholder="Ada Lovelace"
+                placeholder="Alex Turing"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                minLength={2}
                 autoComplete="name"
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="register-email" className="form-label">
+              <label htmlFor="reg-email" className="form-label">
                 Email Address
               </label>
               <input
-                id="register-email"
+                id="reg-email"
                 type="email"
                 className="form-input"
-                placeholder="you@example.com"
+                placeholder="alex@university.edu"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -134,18 +128,18 @@ export default function RegisterPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="register-password" className="form-label">
-                Password
+              <label htmlFor="reg-password" className="form-label">
+                Password (min 6 characters)
               </label>
               <input
-                id="register-password"
+                id="reg-password"
                 type="password"
                 className="form-input"
-                placeholder="Min. 8 characters"
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={8}
+                minLength={6}
                 autoComplete="new-password"
               />
             </div>
@@ -155,36 +149,37 @@ export default function RegisterPage() {
               type="submit"
               className="btn btn-primary"
               disabled={loading}
-              style={{ marginTop: "0.5rem", width: "100%", justifyContent: "center" }}
+              style={{ width: "100%", marginTop: "0.5rem" }}
             >
               {loading ? (
                 <>
-                  <div className="spinner" style={{ width: "16px", height: "16px" }} />
-                  Creating account…
+                  <span className="spinner" /> Creating account...
                 </>
               ) : (
-                "Create account →"
+                "Create Account & Start Studying"
               )}
             </button>
           </form>
-        </div>
 
-        <p
-          style={{
-            textAlign: "center",
-            marginTop: "1.5rem",
-            fontSize: "0.88rem",
-            color: "var(--text-muted)",
-          }}
-        >
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            style={{ color: "var(--brand-purple-light)", textDecoration: "none", fontWeight: 600 }}
+          <div
+            style={{
+              marginTop: "1.5rem",
+              paddingTop: "1.5rem",
+              borderTop: "1px solid var(--border-subtle)",
+              textAlign: "center",
+              fontSize: "0.875rem",
+              color: "var(--text-muted)",
+            }}
           >
-            Sign in →
-          </Link>
-        </p>
+            Already have an account?{" "}
+            <Link
+              href="/login"
+              style={{ color: "var(--brand-cyan)", fontWeight: 600, textDecoration: "none" }}
+            >
+              Sign in
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

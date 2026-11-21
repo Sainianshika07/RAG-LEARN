@@ -13,6 +13,6 @@ export function getPineconeClient(): Pinecone {
 }
 
 export function getPineconeIndex() {
-  const indexName = process.env.PINECONE_INDEX_NAME || "rag-agents";
+  const indexName = process.env.PINECONE_INDEX_NAME || "learn-rag";
   return getPineconeClient().index(indexName);
 }

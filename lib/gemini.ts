@@ -16,18 +16,32 @@ function generateDeterministicEmbedding(text: string): number[] {
 
 import { ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 
+function getGeminiApiKey(): string | undefined {
+  const candidates = [
+    process.env.GOOGLE_GENAI_API_KEY,
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+  ];
+  for (const k of candidates) {
+    if (k && !k.includes("your-gemini-api-key") && !k.includes("dummy") && k.trim().length > 10) {
+      return k.trim();
+    }
+  }
+  return undefined;
+}
+
 // ─── Generation Model ─────────────────────────────────────────────────────────
 
 /**
  * Get the Gemini 2.5 Flash generative model via LangChain.
  */
 export function getGenerativeModel() {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const apiKey = getGeminiApiKey();
   if (!apiKey || apiKey.includes("dummy")) {
     return {
       async invoke(prompt: string) {
         return {
-          content: "Based on the provided context chunks, the key components of Retrieval-Augmented Generation (RAG) include document chunking, high-dimensional vector embeddings, semantic vector store indexing, and contextual prompt grounding to minimize hallucinations."
+          content: "Based on the provided course material, the key concepts include foundational definitions, algorithmic workflows, and core principles directly grounded in the text."
         };
       }
     } as any;
@@ -43,18 +57,20 @@ export function getGenerativeModel() {
 // ─── Embedding Model ──────────────────────────────────────────────────────────
 
 function getEmbeddingModel() {
+  const apiKey = getGeminiApiKey() || "dummy";
   return new GoogleGenerativeAIEmbeddings({
     model: "gemini-embedding-001",
-    apiKey: process.env.GOOGLE_GENAI_API_KEY!,
+    apiKey,
   });
 }
 
 /**
- * Embed a single string using Gemini's text-embedding-004 model.
+ * Embed a single string using Gemini's gemini-embedding-001 model (768-dim).
  * Returns a 768-dimensional float array.
  */
 export async function embedText(text: string): Promise<number[]> {
-  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes('dummy')) {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey || apiKey.includes('dummy')) {
     return generateDeterministicEmbedding(text);
   }
   try {
@@ -74,8 +90,9 @@ export async function embedText(text: string): Promise<number[]> {
 export async function batchEmbedTexts(texts: string[]): Promise<number[][]> {
   const BATCH_SIZE = 10; // Quota safety batch
   const allEmbeddings: number[][] = [];
+  const apiKey = getGeminiApiKey();
 
-  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes('dummy')) {
+  if (!apiKey || apiKey.includes('dummy')) {
     return texts.map(t => generateDeterministicEmbedding(t));
   }
   try {

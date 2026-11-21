@@ -1,129 +1,126 @@
-# LearnRAG — Full-Stack Interactive AI & RAG Platform
+# RAG Learning Platform — AI-Powered Grounded Study Platform
 
-> Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **LangGraph**, **Gemini 2.5 Flash**, **Pinecone Vector DB**, and **Prisma ORM**.
+> An AI study platform where students upload their own learning material and master any subject through strictly grounded Q&A, source citations, instant chapter summaries, adaptive quizzes, spaced-repetition flashcards, and personalized exam study plans.
 
 ---
 
-## 🌟 Overview
+## 🌟 Core Philosophy: 100% Grounded in Your Material
 
-**LearnRAG** is a full-stack AI application combining an **educational multi-agent RAG pipeline explorer** with an **interactive conversational chat interface** featuring dynamic source citations.
-
-Instead of treating RAG as an opaque black box, LearnRAG breaks down document ingestion, semantic chunking, 768-dimensional vector embeddings, Pinecone similarity matching, and grounded Gemini 2.5 Flash synthesis into observable, tunable stages.
+Every answer, summary, quiz question, and flashcard is generated **ONLY** from the student's uploaded textbooks, notes, and lecture slides (retrieval-augmented). If the material does not contain the answer, the AI says so clearly instead of hallucinating.
 
 ---
 
 ## 🚀 Key Features
 
-### 1. Interactive RAG Chat with Document Citations
-- **Conversational Q&A**: Chat naturally with your uploaded PDF and text documents.
-- **Traceable Citations**: Expandable citation cards showing chunk indices, similarity match percentages, and excerpted grounding text.
-- **Grounded Responses**: Constrained synthesis via **Gemini 2.5 Flash** ensuring answers are grounded strictly in retrieved context.
+### 1. Courses & Isolated Vector Namespaces
+- Organize learning material by subject (e.g., *"Operating Systems"*, *"Data Structures"*, *"Neuroscience"*).
+- Each course receives an isolated vector namespace in Pinecone (`${userId}_${courseId}`).
+- Upload PDF textbooks and plain text notes with real-time status (`processing`, `ready`, `failed`), delete, and re-index options.
 
-### 2. Multi-Agent Educational Pipeline Inspector
-- **Document Ingestion**: Fast extraction of text from uploaded PDF or TXT files.
-- **Configurable Chunking**: Interactive sliders for chunk size and overlap ($500$ chars, $50$ overlap default).
-- **Vector Embedding Visualizer**: Inspect 768-D float arrays with vector dimension badges and numerical heatmaps.
-- **Pinecone Vector Database**: Similarity retrieval with adjustable top-$k$ nearest neighbors.
-- **State JSON Inspection**: Live inspect intermediate LangGraph state transitions.
+### 2. High-Accuracy Ingestion Pipeline (`/api/documents`)
+- Text extraction preserving **page numbers** and **section headings** as metadata.
+- Semantic chunking (~800 tokens, 100 overlap).
+- Vector embeddings generated with **Gemini `gemini-embedding-001`** (768-D) and indexed into Pinecone.
+- Offline and quota-resilient fallback to deterministic local 768-D embeddings.
 
-### 3. Production Architecture & Security
-- **NextAuth.js**: Credentials authentication with bcryptjs password hashing.
-- **Prisma ORM**: Relational schema tracking user accounts and pipeline run progress.
-- **API Quota Protection**: Programmatic supervisor agent ensuring single-pass LLM synthesis and batched embeddings.
+### 3. AI Tutor Chat with Page Citations (`/api/chat`)
+- Course-scoped multi-turn conversation with optional single-document filter.
+- **3 Adaptive Modes**:
+  - 👶 **Explain Simply**: Intuitive analogies and clear, accessible explanations.
+  - 🔬 **In-Depth**: Academic rigor, formal definitions, and step-by-step logic.
+  - 📝 **Exam-Style**: Structured answers using bullet points, bold key terms, and standard exam rubrics.
+- **Traceable Source Citations**: Document name, page number, and similarity score chips. Clicking any citation opens the exact source excerpt.
+- Polite refusal when the context lacks the answer.
+
+### 4. Course Summaries & High-Yield Key Points (`/api/summary`)
+- Executive multi-paragraph chapter summaries.
+- High-yield **Revision Sheet** with numbered key takeaways and source citations.
+- Concept and topic breakdown.
+- Cached in database for instant re-opening.
+
+### 5. Adaptive Quiz Generator & Instant Scoring (`/api/quiz`)
+- Generates **MCQ**, **True/False**, and **Short Answer** questions grounded strictly in course documents.
+- Selectable difficulty (*Easy*, *Medium*, *Hard*) and question counts.
+- Instant scoring with green/red answer breakdown, detailed explanations, and source page citations.
+- History of past attempts and score tracking over time.
+
+### 6. Spaced-Repetition Flashcards (`/api/flashcards`)
+- Auto-generates active-recall flashcards from key definitions and mechanisms in the material.
+- Interactive 3D flip card review interface.
+- SuperMemo **SM-2 Algorithm scheduling**:
+  - 🔴 **Again** (1d, resets repetition)
+  - 🟠 **Hard** (1d, decreases ease factor)
+  - 🟢 **Good** (6d or interval × easeFactor)
+  - 🔵 **Easy** (longer interval bonus)
+- Real-time tracking of cards due today vs. cards mastered.
+
+### 7. Progress Analytics & Exam Study Plan (`/api/progress`, `/api/study-plan`)
+- **Knowledge Gap Analysis**: Automatically detects weak topics (accuracy < 75%) from quiz attempts.
+- **"Revise Weak Topics" Button**: Auto-generates a targeted practice quiz focusing exclusively on your weak spots.
+- **Day-by-Day Exam Study Plan**: Enter your exam date to generate a realistic schedule with milestones, daily goals, and interactive checkboxes.
+- Study streak counter and total study time tracking.
 
 ---
 
-## 🛠️ Tech Stack
+## 🛠️ Stack & Architecture
 
-- **Framework**: Next.js 15 (App Router), React 19, TypeScript
-- **Styling**: Vanilla CSS tokens with dark glassmorphism aesthetic (`globals.css`), Framer Motion
-- **AI Orchestration**: `@langchain/langgraph`, `@langchain/google-genai`
-- **Embedding & LLM**: Google Gemini 2.5 Flash (`gemini-embedding-001` & `gemini-2.5-flash`)
-- **Vector Database**: Pinecone (`@pinecone-database/pinecone`)
-- **Database & ORM**: Prisma ORM with SQLite (compatible with PostgreSQL)
-- **Auth**: NextAuth.js (`next-auth`) + `bcryptjs`
+- **Framework**: Next.js 15 (App Router), React 19, TypeScript (Strict Mode)
+- **Styling**: Dark glassmorphism design tokens (`globals.css`), Framer Motion
+- **AI Models**: Google Gemini 2.5 Flash (`gemini-2.5-flash`), `gemini-embedding-001` (768D)
+- **Vector DB**: Pinecone (`@pinecone-database/pinecone`) with namespace isolation
+- **Document Parsing**: `pdf-parse` + UTF-8 text decoder
+- **Database & ORM**: Prisma ORM v6 with SQLite (PostgreSQL compatible)
+- **Authentication**: NextAuth.js v4 (Credentials + JWT sessions), `bcryptjs`
+- **Validation**: Zod schema validation across all API boundaries
 
 ---
 
-## 🏁 Getting Started
+## 🏁 Quickstart
 
-### 1. Clone & Install Dependencies
-```bash
-git clone https://github.com/Sainianshika07/RAG-Agents.git
-cd RAG-Agents
-npm install
-```
+### 1. Environment Configuration
+Create a `.env` or `.env.local` file:
 
-### 2. Environment Variables Configuration
-Create a `.env.local` file in the root directory:
 ```env
-# App
-NEXTAUTH_URL=http://localhost:3000
-NEXTAUTH_SECRET=your_nextauth_secret_key
-
-# Google Gemini API
-GEMINI_API_KEY=your_gemini_api_key
-
-# Pinecone Vector DB
-PINECONE_API_KEY=your_pinecone_api_key
-PINECONE_INDEX_NAME=learn-rag
-
-# Database
 DATABASE_URL="file:./dev.db"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET="your-32-char-random-secret"
+
+# Google Gemini API Key
+GOOGLE_GENAI_API_KEY="your-gemini-api-key"
+# Pinecone Vector Store
+PINECONE_API_KEY="your-pinecone-api-key"
+PINECONE_INDEX_NAME="learn-rag"
 ```
 
-### 3. Initialize Database
+### 2. Pre-Flight Setup
 ```bash
-npx prisma db push
+node scripts/setup.js
 ```
 
-### 4. Run Development Server
+### 3. Run Unit Tests
+```bash
+npm test
+```
+
+### 4. Start Development Server
 ```bash
 npm run dev
 ```
-Navigate to [http://localhost:3000](http://localhost:3000) in your browser.
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
-### 5. Production Build
-```bash
-npm run build
-npm start
-```
+### 5. Instant Demo Credentials
+- **Email:** `demo@ragagents.com`
+- **Password:** `demo1234`
 
 ---
 
-## 📁 Project Structure
+## 🚀 Vercel Deployment Notes
 
-```
-├── app/
-│   ├── api/
-│   │   ├── auth/            # NextAuth credentials endpoints
-│   │   ├── chat/            # Interactive chat & citation synthesis
-│   │   ├── rag-pipeline/    # Document upload & ingestion agent
-│   │   └── resume/          # Parameter tuning & graph resumption
-│   ├── pipeline/            # Main studio (Inspector & Chat views)
-│   ├── login/               # User authentication
-│   ├── register/            # Account registration
-│   └── page.tsx             # Landing page
-├── components/
-│   ├── ChatInterface.tsx    # Conversational chat with citations
-│   ├── CitationCard.tsx     # Expandable citation source cards
-│   ├── ChunkViewer.tsx      # Semantic chunk boundary inspector
-│   ├── EmbeddingVisualizer.tsx # 768-D vector embedding visualizer
-│   └── ContextHighlighter.tsx # Retrieved context highlighter
-├── lib/
-│   ├── gemini.ts            # Google Gemini 2.5 Flash & embeddings
-│   ├── pinecone.ts          # Pinecone vector client & namespace management
-│   ├── auth.ts              # NextAuth options & bcrypt verification
-│   └── rag/
-│       └── graph.ts         # LangGraph multi-agent state definition
-├── prisma/
-│   └── schema.prisma        # Database models (User, Session, Progress)
-└── docs/
-    ├── PRD.md               # Product Requirements Document
-    └── SPEC.md              # Technical Specification
-```
-
----
-
-## 📄 License
-MIT License. Built by Anshika Saini.
+1. Connect repository to Vercel.
+2. In **Project Settings → Environment Variables**, add:
+   - `NEXTAUTH_URL`: `https://your-domain.vercel.app`
+   - `NEXTAUTH_SECRET`: Random 32+ character string
+   - `GOOGLE_GENAI_API_KEY`: Your Gemini API key
+   - `PINECONE_API_KEY`: Your Pinecone API key
+   - `PINECONE_INDEX_NAME`: Your index name (e.g., `learn-rag` or `rag-agents`)
+3. For persistent production SQL databases on Vercel, point `DATABASE_URL` to Vercel Postgres, Supabase, or Neon PostgreSQL (Prisma schema is 100% compatible).

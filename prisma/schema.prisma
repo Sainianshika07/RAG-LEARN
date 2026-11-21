@@ -1,5 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// Prisma schema file for RAG Learning Platform
+// SQLite for dev, fully compatible with PostgreSQL
 
 generator client {
   provider = "prisma-client-js"
@@ -11,15 +11,22 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  name         String
-  passwordHash String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  sessions     Session[]
-  progress     Progress[]
-  chatSessions ChatSession[]
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String
+  passwordHash  String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  courses       Course[]
+  documents     Document[]
+  chatSessions  ChatSession[]
+  quizzes       Quiz[]
+  quizAttempts  QuizAttempt[]
+  flashcards    Flashcard[]
+  studySessions StudySession[]
+  studyPlans    StudyPlan[]
+  sessions      Session[]
+  progress      Progress[]
 }
 
 model Session {
@@ -31,35 +38,214 @@ model Session {
 }
 
 model Progress {
-  id           String   @id @default(cuid())
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pipelineRun String   // UUID for the pipeline run
+  step        String   // "ingestion" | "retrieval" | "generation"
+  stepData    String   // JSON blob of the state snapshot
+  completedAt DateTime @default(now())
+}
+
+model Course {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  color         String?        @default("#7c3aed")
+  icon          String?        @default("📚")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  documents     Document[]
+  chatSessions  ChatSession[]
+  quizzes       Quiz[]
+  flashcards    Flashcard[]
+  studyPlans    StudyPlan[]
+  studySessions StudySession[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Document {
+  id           String      @id @default(cuid())
+  courseId     String
+  course       Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
   userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pipelineRun  String   // UUID for the pipeline run
-  step         String   // "ingestion" | "retrieval" | "generation"
-  stepData     String   // JSON blob of the state snapshot
-  completedAt  DateTime @default(now())
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  fileName     String
+  fileType     String      // "pdf" | "txt"
+  fileSize     Int
+  pageCount    Int         @default(1)
+  status       String      @default("processing") // "processing" | "ready" | "failed"
+  errorMessage String?
+  chunkCount   Int         @default(0)
+  rawText      String?
+  summary      String?
+  keyPoints    String?     // JSON array of key takeaways
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  chunks       Chunk[]
+
+  @@index([courseId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Chunk {
+  id             String    @id @default(cuid())
+  documentId     String
+  document       Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  courseId       String
+  userId         String
+  chunkIndex     Int
+  pageNumber     Int       @default(1)
+  sectionHeading String?
+  text           String
+  tokenCount     Int       @default(0)
+  pineconeId     String?
+  createdAt      DateTime  @default(now())
+
+  @@index([documentId])
+  @@index([courseId])
 }
 
 model ChatSession {
   id          String           @id @default(cuid())
   userId      String
   user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId    String?
+  course      Course?          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  documentId  String?
   namespaceId String
-  title       String           @default("Document Exploration")
+  title       String           @default("Study Session")
+  mode        String           @default("explain-simply") // "explain-simply" | "in-depth" | "exam-style"
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   messages    ChatMessage[]
   evalMetrics RAGEvalMetrics[]
+
+  @@index([userId])
+  @@index([courseId])
 }
 
 model ChatMessage {
-  id          String      @id @default(cuid())
-  sessionId   String
-  session     ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  role        String      // "user" | "assistant" | "system"
-  content     String
-  citations   String?     // JSON array of citation objects
-  createdAt   DateTime    @default(now())
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String      // "user" | "assistant" | "system"
+  content   String
+  citations String?     // JSON array of citation objects
+  mode      String?
+  createdAt DateTime    @default(now())
+
+  @@index([sessionId])
+}
+
+model Quiz {
+  id         String         @id @default(cuid())
+  courseId   String
+  course     Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId String?
+  title      String
+  topic      String?
+  difficulty String         @default("medium") // "easy" | "medium" | "hard"
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  questions  QuizQuestion[]
+  attempts   QuizAttempt[]
+
+  @@index([courseId])
+  @@index([userId])
+}
+
+model QuizQuestion {
+  id             String   @id @default(cuid())
+  quizId         String
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  type           String   // "mcq" | "true_false" | "short_answer"
+  question       String
+  options        String?  // JSON array for MCQ: ["A", "B", "C", "D"]
+  correctAnswer  String
+  explanation    String
+  sourceCitation String?  // JSON object { docTitle, page, excerpt }
+  order          Int      @default(0)
+
+  @@index([quizId])
+}
+
+model QuizAttempt {
+  id          String   @id @default(cuid())
+  quizId      String
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  score       Float
+  maxScore    Float
+  answers     String   // JSON blob of answers and evaluations
+  completedAt DateTime @default(now())
+
+  @@index([quizId])
+  @@index([userId])
+}
+
+model Flashcard {
+  id             String    @id @default(cuid())
+  courseId       String
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId     String?
+  front          String
+  back           String
+  sourceCitation String?   // JSON object { docTitle, page, excerpt }
+  topic          String?
+  // SM-2 Spaced Repetition parameters
+  easeFactor     Float     @default(2.5)
+  interval       Int       @default(0) // Interval in days
+  repetitions    Int       @default(0) // Successful consecutive repetitions
+  nextReviewAt   DateTime  @default(now())
+  lastReviewedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([courseId])
+  @@index([userId])
+  @@index([nextReviewAt])
+}
+
+model StudySession {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId        String
+  course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  durationMinutes Int      @default(0)
+  activityType    String   // "chat" | "quiz" | "flashcards" | "summary"
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@index([courseId])
+}
+
+model StudyPlan {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId      String
+  course        Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  examDate      DateTime
+  planData      String   // JSON day-by-day plan
+  completedDays String   @default("[]") // JSON array of completed day indices
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([courseId])
 }
 
 model RAGEvalMetrics {
@@ -72,7 +258,7 @@ model RAGEvalMetrics {
   contextRecall   Float       // 0.0 - 1.0
   latencyMs       Int
   topK            Int         @default(3)
-  embeddingModel  String      @default("text-embedding-004 (768D)")
+  embeddingModel  String      @default("gemini-embedding-001 (768D)")
   generationModel String      @default("gemini-2.5-flash")
   evaluatedAt     DateTime    @default(now())
 }
