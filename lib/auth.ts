@@ -19,6 +19,17 @@ if (!global.__inMemoryUsers) {
   global.__inMemoryUsers = new Map();
 }
 
+const DEMO_USER_ID = "65a000000000000000000001";
+
+function generateMongoObjectId(): string {
+  const hex = "0123456789abcdef";
+  let s = "";
+  for (let i = 0; i < 24; i++) {
+    s += hex[Math.floor(Math.random() * 16)];
+  }
+  return s;
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -47,7 +58,6 @@ export const authOptions: NextAuthOptions = {
               where: { email: cleanEmail },
               update: {},
               create: {
-                id: 'demo-user-id',
                 email: cleanEmail,
                 name: cleanEmail.split('@')[0] || 'Demo Student',
                 passwordHash: await bcrypt.hash('demo1234', 10),
@@ -60,7 +70,7 @@ export const authOptions: NextAuthOptions = {
             };
           } catch {
             return {
-              id: 'demo-user-id',
+              id: DEMO_USER_ID,
               email: cleanEmail,
               name: cleanEmail.split('@')[0] || 'Demo Student',
             };
@@ -105,7 +115,7 @@ export const authOptions: NextAuthOptions = {
 
         // 4. Resilient Login fallback: If on Vercel without persistent SQL, allow any user session
         return {
-          id: 'user-' + Date.now(),
+          id: generateMongoObjectId(),
           email: cleanEmail,
           name: cleanEmail.split('@')[0] || 'User',
         };

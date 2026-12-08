@@ -1,17 +1,17 @@
 // Prisma schema file for RAG Learning Platform
-// SQLite for dev, fully compatible with PostgreSQL
+// Configured for MongoDB (Atlas or Local)
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mongodb"
   url      = env("DATABASE_URL")
 }
 
 model User {
-  id            String         @id @default(cuid())
+  id            String         @id @default(auto()) @map("_id") @db.ObjectId
   email         String         @unique
   name          String
   passwordHash  String
@@ -30,16 +30,16 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  userId    String
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
 }
 
 model Progress {
-  id          String   @id @default(cuid())
-  userId      String
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   pipelineRun String   // UUID for the pipeline run
   step        String   // "ingestion" | "retrieval" | "generation"
@@ -48,8 +48,8 @@ model Progress {
 }
 
 model Course {
-  id            String         @id @default(cuid())
-  userId        String
+  id            String         @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String         @db.ObjectId
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   title         String
   description   String?
@@ -69,10 +69,10 @@ model Course {
 }
 
 model Document {
-  id           String      @id @default(cuid())
-  courseId     String
+  id           String      @id @default(auto()) @map("_id") @db.ObjectId
+  courseId     String      @db.ObjectId
   course       Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  userId       String
+  userId       String      @db.ObjectId
   user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   title        String
   fileName     String
@@ -95,11 +95,11 @@ model Document {
 }
 
 model Chunk {
-  id             String    @id @default(cuid())
-  documentId     String
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  documentId     String    @db.ObjectId
   document       Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  courseId       String
-  userId         String
+  courseId       String    @db.ObjectId
+  userId         String    @db.ObjectId
   chunkIndex     Int
   pageNumber     Int       @default(1)
   sectionHeading String?
@@ -113,12 +113,12 @@ model Chunk {
 }
 
 model ChatSession {
-  id          String           @id @default(cuid())
-  userId      String
+  id          String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String           @db.ObjectId
   user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courseId    String?
+  courseId    String?          @db.ObjectId
   course      Course?          @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  documentId  String?
+  documentId  String?          @db.ObjectId
   namespaceId String
   title       String           @default("Study Session")
   mode        String           @default("explain-simply") // "explain-simply" | "in-depth" | "exam-style"
@@ -132,8 +132,8 @@ model ChatSession {
 }
 
 model ChatMessage {
-  id        String      @id @default(cuid())
-  sessionId String
+  id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId String      @db.ObjectId
   session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   role      String      // "user" | "assistant" | "system"
   content   String
@@ -145,12 +145,12 @@ model ChatMessage {
 }
 
 model Quiz {
-  id         String         @id @default(cuid())
-  courseId   String
+  id         String         @id @default(auto()) @map("_id") @db.ObjectId
+  courseId   String         @db.ObjectId
   course     Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  userId     String
+  userId     String         @db.ObjectId
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  documentId String?
+  documentId String?        @db.ObjectId
   title      String
   topic      String?
   difficulty String         @default("medium") // "easy" | "medium" | "hard"
@@ -164,8 +164,8 @@ model Quiz {
 }
 
 model QuizQuestion {
-  id             String   @id @default(cuid())
-  quizId         String
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  quizId         String   @db.ObjectId
   quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
   type           String   // "mcq" | "true_false" | "short_answer"
   question       String
@@ -179,10 +179,10 @@ model QuizQuestion {
 }
 
 model QuizAttempt {
-  id          String   @id @default(cuid())
-  quizId      String
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  quizId      String   @db.ObjectId
   quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  userId      String
+  userId      String   @db.ObjectId
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   score       Float
   maxScore    Float
@@ -194,12 +194,12 @@ model QuizAttempt {
 }
 
 model Flashcard {
-  id             String    @id @default(cuid())
-  courseId       String
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  courseId       String    @db.ObjectId
   course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  userId         String
+  userId         String    @db.ObjectId
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  documentId     String?
+  documentId     String?   @db.ObjectId
   front          String
   back           String
   sourceCitation String?   // JSON object { docTitle, page, excerpt }
@@ -219,10 +219,10 @@ model Flashcard {
 }
 
 model StudySession {
-  id              String   @id @default(cuid())
-  userId          String
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String   @db.ObjectId
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courseId        String
+  courseId        String   @db.ObjectId
   course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   durationMinutes Int      @default(0)
   activityType    String   // "chat" | "quiz" | "flashcards" | "summary"
@@ -233,10 +233,10 @@ model StudySession {
 }
 
 model StudyPlan {
-  id            String   @id @default(cuid())
-  userId        String
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courseId      String
+  courseId      String   @db.ObjectId
   course        Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   examDate      DateTime
   planData      String   // JSON day-by-day plan
@@ -249,8 +249,8 @@ model StudyPlan {
 }
 
 model RAGEvalMetrics {
-  id              String      @id @default(cuid())
-  sessionId       String
+  id              String      @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId       String      @db.ObjectId
   session         ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   query           String
   faithfulness    Float       // 0.0 - 1.0

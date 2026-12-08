@@ -78,8 +78,13 @@ export async function POST(request: NextRequest) {
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
+      const hex = "0123456789abcdef";
+      let mongoId = "";
+      for (let i = 0; i < 24; i++) {
+        mongoId += hex[Math.floor(Math.random() * 16)];
+      }
       const fallbackUser = {
-        id: "user-" + Date.now(),
+        id: mongoId,
         name,
         email: cleanEmail,
         passwordHash,

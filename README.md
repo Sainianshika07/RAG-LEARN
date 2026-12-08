@@ -69,7 +69,7 @@ Every answer, summary, quiz question, and flashcard is generated **ONLY** from t
 - **AI Models**: Google Gemini 2.5 Flash (`gemini-2.5-flash`), `gemini-embedding-001` (768D)
 - **Vector DB**: Pinecone (`@pinecone-database/pinecone`) with namespace isolation
 - **Document Parsing**: `pdf-parse` + UTF-8 text decoder
-- **Database & ORM**: Prisma ORM v6 with SQLite (PostgreSQL compatible)
+- **Database & ORM**: Prisma ORM v6 with **MongoDB** (MongoDB Atlas / local MongoDB with `@map("_id") @db.ObjectId`)
 - **Authentication**: NextAuth.js v4 (Credentials + JWT sessions), `bcryptjs`
 - **Validation**: Zod schema validation across all API boundaries
 
@@ -81,12 +81,15 @@ Every answer, summary, quiz question, and flashcard is generated **ONLY** from t
 Create a `.env` or `.env.local` file:
 
 ```env
-DATABASE_URL="file:./dev.db"
+# MongoDB Atlas Connection String
+DATABASE_URL="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/rag_learning?retryWrites=true&w=majority"
+
 NEXTAUTH_URL="http://localhost:3000"
 NEXTAUTH_SECRET="your-32-char-random-secret"
 
 # Google Gemini API Key
 GOOGLE_GENAI_API_KEY="your-gemini-api-key"
+
 # Pinecone Vector Store
 PINECONE_API_KEY="your-pinecone-api-key"
 PINECONE_INDEX_NAME="learn-rag"
@@ -95,6 +98,11 @@ PINECONE_INDEX_NAME="learn-rag"
 ### 2. Pre-Flight Setup
 ```bash
 node scripts/setup.js
+```
+
+Or manually synchronize MongoDB collections & indexes:
+```bash
+npx prisma db push
 ```
 
 ### 3. Run Unit Tests
@@ -123,4 +131,4 @@ Open **[http://localhost:3000](http://localhost:3000)** in your browser.
    - `GOOGLE_GENAI_API_KEY`: Your Gemini API key
    - `PINECONE_API_KEY`: Your Pinecone API key
    - `PINECONE_INDEX_NAME`: Your index name (e.g., `learn-rag` or `rag-agents`)
-3. For persistent production SQL databases on Vercel, point `DATABASE_URL` to Vercel Postgres, Supabase, or Neon PostgreSQL (Prisma schema is 100% compatible).
+3. Point `DATABASE_URL` to your production MongoDB Atlas cluster (`mongodb+srv://...`). Prisma will automatically handle collections and indexes on Atlas.

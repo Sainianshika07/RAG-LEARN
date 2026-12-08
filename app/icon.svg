@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ragBrandGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c3aed" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#ragBrandGrad)" />
+  <path
+    d="M16 23.5C16 21.8431 17.3431 20.5 19 20.5H27.5C30.2614 20.5 32 22.2386 32 25V46C32 44.3431 30.6569 43 29 43H19C17.3431 43 16 41.6569 16 40V23.5Z"
+    stroke="#ffffff"
+    stroke-width="3"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M48 23.5C48 21.8431 46.6569 20.5 45 20.5H36.5C33.7386 20.5 32 22.2386 32 25V46C32 44.3431 33.3431 43 35 43H45C46.6569 43 48 41.6569 48 40V23.5Z"
+    stroke="#ffffff"
+    stroke-width="3"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 10L33.9 14.1L38 16L33.9 17.9L32 22L30.1 17.9L26 16L30.1 14.1L32 10Z"
+    fill="#ffffff"
+  />
+</svg>

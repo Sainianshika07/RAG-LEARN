@@ -86,12 +86,14 @@ export async function POST(request: NextRequest) {
 
     // Ensure user row exists in db (e.g. for demo user or freshly signed in)
     try {
+      const email = session.user?.email || `${userId}@raglearning.com`;
+      const isObjectId = /^[0-9a-f]{24}$/i.test(userId);
       await prisma.user.upsert({
-        where: { id: userId },
+        where: { email },
         update: {},
         create: {
-          id: userId,
-          email: session.user?.email || `${userId}@raglearning.com`,
+          ...(isObjectId ? { id: userId } : {}),
+          email,
           name: session.user?.name || "Student",
           passwordHash: "oauth-or-demo-hash",
         },

@@ -28,10 +28,26 @@ try {
 }
 
 try {
-  console.log('[3/4] Synchronizing Prisma Client and SQLite Schema...');
+  console.log('[3/4] Synchronizing Prisma Client for MongoDB...');
   execSync('npx prisma generate', { stdio: 'ignore' });
-  execSync('npx prisma db push --skip-generate', { stdio: 'ignore' });
-  console.log('      Database & Prisma Client ready');
+  console.log('      Prisma Client ready');
+
+  const envPath = path.join(__dirname, '..', '.env');
+  const envContent = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+  const dbMatch = envContent.match(/^DATABASE_URL\s*=\s*"?([^"\r\n]+)"?/m);
+  const dbUrl = process.env.DATABASE_URL || (dbMatch ? dbMatch[1].trim() : '');
+
+  if (dbUrl && dbUrl.startsWith('mongodb') && !dbUrl.includes('<db_password>') && !dbUrl.includes('<db_username>')) {
+    try {
+      execSync('npx prisma db push --skip-generate', { stdio: 'ignore' });
+      console.log('      Database schema synchronized with MongoDB');
+    } catch (pushErr) {
+      console.error('      MongoDB connection failed during prisma db push (check credentials & Atlas IP whitelist 0.0.0.0/0)');
+      hasErrors = true;
+    }
+  } else {
+    console.log('      Database connection pending (replace <db_password> in .env and run: npx prisma db push)');
+  }
 } catch (e) {
   console.error('Prisma setup error:', e.message);
   hasErrors = true;

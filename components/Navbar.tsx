@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
+import { BrandIcon } from "./BrandIcon";
 
 export function Navbar() {
   const { data: session } = useSession();
@@ -12,28 +13,14 @@ export function Navbar() {
     <nav className="navbar" style={{ position: "sticky", top: 0, zIndex: 100 }}>
       <div className="container">
         <div className="navbar-inner" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: "70px" }}>
-          <Link href="/" className="navbar-logo" style={{ display: "flex", alignItems: "center", gap: "0.6rem", textDecoration: "none" }}>
-            <div
-              style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "10px",
-                background: "linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "1.2rem",
-                boxShadow: "0 0 16px rgba(124, 58, 237, 0.4)",
-              }}
-            >
-              📚
-            </div>
+          <Link href="/" className="navbar-logo" style={{ display: "flex", alignItems: "center", gap: "0.7rem", textDecoration: "none" }}>
+            <BrandIcon size={38} />
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontWeight: 800, fontSize: "1.1rem", letterSpacing: "-0.02em", color: "#fff" }}>
-                RAG Learn
+              <span style={{ fontWeight: 800, fontSize: "1.05rem", letterSpacing: "-0.02em", color: "#fff", lineHeight: 1.15 }}>
+                RAG Learning Platform
               </span>
               <span style={{ fontSize: "0.65rem", color: "var(--brand-cyan)", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600 }}>
-                Study Platform
+                AI-Grounded Study
               </span>
             </div>
           </Link>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { BrandIcon } from "@/components/BrandIcon";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -52,13 +53,12 @@ export default function LoginPage() {
         <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <div
             style={{
-              fontSize: "2.8rem",
-              marginBottom: "0.75rem",
+              marginBottom: "0.9rem",
               display: "inline-block",
               animation: "float 3s ease-in-out infinite",
             }}
           >
-            📚
+            <BrandIcon size={56} />
           </div>
           <h1 style={{ fontSize: "1.9rem", marginBottom: "0.5rem" }}>
             Welcome back
