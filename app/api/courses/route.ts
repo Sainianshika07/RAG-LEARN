@@ -66,10 +66,16 @@ export async function GET() {
     );
 
     return NextResponse.json({ courses: coursesWithStats });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("GET /api/courses error:", error);
+    const msg = error instanceof Error ? error.message : String(error);
+    let clientError = "Failed to fetch courses";
+    if (/mongo|SCRAM|authentication|Server selection timeout|No such host|protocol|DATABASE_URL|P1001/i.test(msg)) {
+      clientError =
+        "Database connection failed. Check DATABASE_URL env var and MongoDB Atlas Network Access (0.0.0.0/0).";
+    }
     return NextResponse.json(
-      { error: "Failed to fetch courses" },
+      { error: clientError },
       { status: 500 }
     );
   }

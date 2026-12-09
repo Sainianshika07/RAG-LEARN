@@ -52,11 +52,12 @@ export default function DashboardPage() {
   async function fetchCourses() {
     try {
       setLoading(true);
+      setError("");
       const res = await fetch("/api/courses");
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error("Failed to load courses");
+        throw new Error(data.error || "Failed to load courses");
       }
-      const data = await res.json();
       setCourses(data.courses || []);
     } catch (err: any) {
       setError(err.message || "Failed to load courses");
