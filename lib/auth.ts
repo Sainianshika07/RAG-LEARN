@@ -96,7 +96,7 @@ export const authOptions: NextAuthOptions = {
           }
         }
 
-        // 3. Check Prisma database if accessible
+        // 3. Check Prisma MongoDB database
         try {
           const user = await prisma.user.findUnique({
             where: { email: cleanEmail },
@@ -115,16 +115,11 @@ export const authOptions: NextAuthOptions = {
               };
             }
           }
+          return null;
         } catch (dbErr) {
-          console.warn('Database query fallback:', dbErr);
+          console.warn('Database query error during login:', dbErr);
+          return null;
         }
-
-        // 4. Resilient Login fallback: If on Vercel without persistent SQL, allow any user session
-        return {
-          id: generateMongoObjectId(),
-          email: cleanEmail,
-          name: cleanEmail.split('@')[0] || 'User',
-        };
       },
     }),
   ],

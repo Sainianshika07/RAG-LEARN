@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const { name, email, password } = validated.data;
     const cleanEmail = email.toLowerCase().trim();
 
-    // 1. Try Prisma DB if available
+    // Save user directly to MongoDB via Prisma
     try {
       const existing = await prisma.user.findUnique({
         where: { email: cleanEmail },
@@ -66,41 +66,22 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({ user }, { status: 201 });
-    } catch (dbErr) {
-      console.warn("Prisma SQLite registration write unavailable on serverless, utilizing resilient fallback:", dbErr);
-
-      // 2. Resilient Fallback: check in-memory store
-      if (global.__inMemoryUsers?.has(cleanEmail)) {
+    } catch (dbErr: unknown) {
+      const errCode = (dbErr as { code?: string })?.code;
+      if (errCode === "P2002") {
         return NextResponse.json(
           { error: "An account with this email already exists" },
           { status: 409 }
         );
       }
-
-      const passwordHash = await bcrypt.hash(password, 10);
-      const hex = "0123456789abcdef";
-      let mongoId = "";
-      for (let i = 0; i < 24; i++) {
-        mongoId += hex[Math.floor(Math.random() * 16)];
-      }
-      const fallbackUser = {
-        id: mongoId,
-        name,
-        email: cleanEmail,
-        passwordHash,
-        createdAt: new Date(),
-      };
-
-      global.__inMemoryUsers?.set(cleanEmail, fallbackUser);
-
-      return NextResponse.json({
-        user: {
-          id: fallbackUser.id,
-          name: fallbackUser.name,
-          email: fallbackUser.email,
-          createdAt: fallbackUser.createdAt,
-        }
-      }, { status: 201 });
+      console.error("MongoDB registration error:", dbErr);
+      return NextResponse.json(
+        {
+          error:
+            "Unable to save account to MongoDB. Please verify DATABASE_URL and MongoDB Atlas Network Access (0.0.0.0/0).",
+        },
+        { status: 503 }
+      );
     }
   } catch (err) {
     console.error("Registration error:", err);
