@@ -1,9 +1,15 @@
-// Fallback for Vercel environments where NEXTAUTH_SECRET or NEXTAUTH_URL may not be explicitly set in project settings
+// Fallback for Vercel and Render environments where NEXTAUTH_SECRET or NEXTAUTH_URL may be unset or left as localhost
 if (!process.env.NEXTAUTH_SECRET) {
   process.env.NEXTAUTH_SECRET = 'rag-agents-super-production-secret-fallback-key-32chars';
 }
-if (!process.env.NEXTAUTH_URL && process.env.VERCEL_URL) {
-  process.env.NEXTAUTH_URL = process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL : "http://localhost:3000";
+if (!process.env.NEXTAUTH_URL || process.env.NEXTAUTH_URL.includes('localhost')) {
+  if (process.env.RENDER_EXTERNAL_URL) {
+    process.env.NEXTAUTH_URL = process.env.RENDER_EXTERNAL_URL;
+  } else if (process.env.RENDER_EXTERNAL_HOSTNAME) {
+    process.env.NEXTAUTH_URL = `https://${process.env.RENDER_EXTERNAL_HOSTNAME}`;
+  } else if (process.env.VERCEL_URL) {
+    process.env.NEXTAUTH_URL = `https://${process.env.VERCEL_URL}`;
+  }
 }
 
 import { NextAuthOptions } from 'next-auth';
