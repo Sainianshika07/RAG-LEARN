@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getGenerativeModel } from "@/lib/gemini";
+import { extractJsonFromLLM, invokeGeminiSafe } from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -85,8 +85,19 @@ export async function POST(request: NextRequest) {
     });
 
     if (chunks.length === 0) {
+      if (documentId) {
+        const anyCourseChunks = await prisma.chunk.count({
+          where: { courseId, userId },
+        });
+        if (anyCourseChunks > 0) {
+          return NextResponse.json(
+            { error: "No text chunks found in this selected document (it may be blank or scanned). Select another document from the dropdown." },
+            { status: 400 }
+          );
+        }
+      }
       return NextResponse.json(
-        { error: "No text chunks found for summarization." },
+        { error: "No text chunks found for summarization. Please upload a readable PDF or TXT file." },
         { status: 400 }
       );
     }
@@ -127,12 +138,8 @@ Output format: Return STRICT, VALID JSON ONLY (no markdown fences, no extra text
 Course Material Passages:
 ${context.slice(0, 16000)}`;
 
-    const model = getGenerativeModel();
-    const result = await model.invoke(prompt);
-    const content =
-      typeof result.content === "string"
-        ? result.content
-        : JSON.stringify(result.content);
+    const aiRes = await invokeGeminiSafe(prompt);
+    const content = aiRes.text || "";
 
     let parsedResult = {
       summary: "",
@@ -141,19 +148,30 @@ ${context.slice(0, 16000)}`;
     };
 
     try {
-      const cleanJson = content
-        .replace(/```json/g, "")
-        .replace(/```/g, "")
-        .trim();
-      parsedResult = JSON.parse(cleanJson);
-    } catch {
+      if (!content) throw new Error("Empty Gemini output");
+      const rawJson = extractJsonFromLLM(content);
       parsedResult = {
-        summary: content,
-        keyPoints: [
-          "Core concepts outlined in course documents",
-          "Foundational principles and workflows grounded in material",
-        ],
-        topics: [{ topic: course.title, overview: content.slice(0, 200), citation: "Course Document" }],
+        summary: typeof rawJson?.summary === "string" ? rawJson.summary : content,
+        keyPoints: Array.isArray(rawJson?.keyPoints) ? rawJson.keyPoints.map(String) : [],
+        topics: Array.isArray(rawJson?.topics) ? rawJson.topics : [],
+      };
+    } catch {
+      const fallbackSummary = content && !content.trim().startsWith("{")
+        ? content
+        : chunks
+            .slice(0, 4)
+            .map((c) => `${c.text.slice(0, 350).trim()} [${c.document.title}, Page ${c.pageNumber}]`)
+            .join("\n\n");
+      parsedResult = {
+        summary: fallbackSummary,
+        keyPoints: chunks.slice(0, 5).map(
+          (c) => `${(c.sectionHeading || "Key Takeaway")}: ${c.text.slice(0, 140).trim()}... [${c.document.title}, Page ${c.pageNumber}]`
+        ),
+        topics: chunks.slice(0, 4).map((c) => ({
+          topic: c.sectionHeading || c.document.title,
+          overview: c.text.slice(0, 220).trim(),
+          citation: `${c.document.title}, Page ${c.pageNumber}`,
+        })),
       };
     }
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { embedText, getGenerativeModel } from "@/lib/gemini";
+import { embedText, invokeGeminiSafe } from "@/lib/gemini";
 import { getPineconeIndex } from "@/lib/pinecone";
 import { prisma } from "@/lib/prisma";
 import { evaluateRAGTriad } from "@/lib/rag/evaluator";
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
 
     let citations: CitationItem[] = [];
 
-    // Query Pinecone
+    // Query Pinecone (with automatic fallback to MongoDB chunks on error or 0 matches)
     try {
       const pineconeIndex = getPineconeIndex();
       const filter = documentId ? { docId: { $eq: documentId } } : undefined;
@@ -108,8 +108,10 @@ export async function POST(request: NextRequest) {
         score: Number((m.score || 0).toFixed(3)),
       }));
     } catch (pineErr) {
-      console.warn("Pinecone retrieval fallback to SQLite chunks:", pineErr);
-      // Fallback: Query chunks from database
+      console.warn("Pinecone retrieval error, falling back to MongoDB chunks:", pineErr);
+    }
+
+    if (citations.length === 0) {
       const dbChunks = await prisma.chunk.findMany({
         where: {
           courseId,
@@ -117,10 +119,25 @@ export async function POST(request: NextRequest) {
           ...(documentId ? { documentId } : {}),
         },
         include: { document: { select: { title: true } } },
-        take: topK,
+        take: 30,
+        orderBy: { chunkIndex: "asc" },
       });
 
-      citations = dbChunks.map((c, idx) => ({
+      const queryTerms = searchQuery
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((t) => t.length > 2);
+
+      const ranked = dbChunks
+        .map((c) => {
+          const lower = c.text.toLowerCase();
+          const hits = queryTerms.reduce((acc, term) => (lower.includes(term) ? acc + 1 : acc), 0);
+          return { chunk: c, hits };
+        })
+        .sort((a, b) => b.hits - a.hits)
+        .slice(0, topK);
+
+      citations = ranked.map(({ chunk: c, hits }, idx) => ({
         id: c.pineconeId || `${c.documentId}_chunk_${c.chunkIndex}`,
         docId: c.documentId,
         docTitle: c.document.title,
@@ -128,7 +145,7 @@ export async function POST(request: NextRequest) {
         chunkIndex: c.chunkIndex,
         sectionHeading: c.sectionHeading || "Topic",
         text: c.text,
-        score: Number((0.92 - idx * 0.05).toFixed(3)),
+        score: Number((hits > 0 ? Math.min(0.95, 0.72 + hits * 0.05) : 0.65 - idx * 0.05).toFixed(3)),
       }));
     }
 
@@ -175,12 +192,23 @@ ${message}
 
 Grounded AI Tutor Answer:`;
 
-    const model = getGenerativeModel();
-    const result = await model.invoke(prompt);
-    const answer =
-      typeof result.content === "string"
-        ? result.content
-        : JSON.stringify(result.content);
+    const aiRes = await invokeGeminiSafe(prompt);
+    let answer = aiRes.text?.trim() || "";
+
+    if (!answer) {
+      if (citations.length === 0) {
+        answer = `Based on your uploaded course materials for **${course.title}**, no readable passages were found yet. Please upload a readable PDF or text document in the **Documents** tab.`;
+      } else {
+        const excerptBullets = citations
+          .slice(0, 3)
+          .map(
+            (c) =>
+              `- **${c.sectionHeading || "Section"}** *(Source: "${c.docTitle}", Page ${c.page})*: ${c.text.slice(0, 320).trim()}${c.text.length > 320 ? "..." : ""}`
+          )
+          .join("\n");
+        answer = `Here are the most relevant grounded passages from your **${course.title}** materials:\n\n${excerptBullets}`;
+      }
+    }
 
     const latencyMs = Date.now() - startTime;
 

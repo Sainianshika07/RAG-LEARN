@@ -113,7 +113,12 @@ export default function CourseDetailPage({
     { key: "progress", label: "Progress & Plan", icon: "📊" },
   ];
 
-  const docMetas = course.documents.map((d) => ({ id: d.id, title: d.title }));
+  const docMetas = course.documents.map((d) => ({
+    id: d.id,
+    title: d.title,
+    chunkCount: d.chunkCount,
+    status: d.status,
+  }));
 
   return (
     <div className="container" style={{ padding: "2.5rem 1.5rem 6rem" }}>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getGenerativeModel } from "@/lib/gemini";
+import { extractJsonFromLLM, invokeGeminiSafe } from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
 import { calculateSM2, SM2Rating } from "@/lib/rag/sm2";
 import { z } from "zod";
@@ -160,39 +160,56 @@ Return STRICT, VALID JSON ONLY (no markdown blocks, no code fences):
 Source Material Passages:
 ${context.slice(0, 16000)}`;
 
-    const model = getGenerativeModel();
-    const result = await model.invoke(prompt);
-    const content =
-      typeof result.content === "string"
-        ? result.content
-        : JSON.stringify(result.content);
+    const aiRes = await invokeGeminiSafe(prompt);
+    const content = aiRes.text || "";
 
-    let parsedResult = { flashcards: [] as any[] };
+    let validFlashcards: any[] = [];
     try {
-      const cleanJson = content.replace(/```json/g, "").replace(/```/g, "").trim();
-      parsedResult = JSON.parse(cleanJson);
+      if (!content) throw new Error("Empty Gemini output");
+      const rawJson = extractJsonFromLLM(content);
+      const rawCards = Array.isArray(rawJson)
+        ? rawJson
+        : Array.isArray(rawJson?.flashcards)
+          ? rawJson.flashcards
+          : Array.isArray(rawJson?.cards)
+            ? rawJson.cards
+            : [];
+      validFlashcards = rawCards.filter(
+        (f: any) =>
+          f &&
+          typeof f.front === "string" &&
+          f.front.trim().length > 0 &&
+          typeof f.back === "string" &&
+          f.back.trim().length > 0
+      );
     } catch {
-      parsedResult = {
-        flashcards: chunks.slice(0, count).map((c) => ({
-          front: `Explain the concept of ${c.sectionHeading || "this section"}`,
-          back: c.text.slice(0, 180) + "...",
+      validFlashcards = [];
+    }
+
+    if (validFlashcards.length === 0) {
+      // Fallback cards built directly from grounded course chunks
+      validFlashcards = Array.from({ length: Math.min(count, chunks.length) }, (_, idx) => {
+        const c = chunks[idx];
+        return {
+          front: `Key concept from ${c.document.title} (Page ${c.pageNumber}): ${c.sectionHeading || "Summary"}`,
+          back: c.text.replace(/\s+/g, " ").trim().slice(0, 220),
           topic: c.sectionHeading || "Core Concept",
           citation: {
             docTitle: c.document.title,
             page: c.pageNumber,
-            excerpt: c.text.slice(0, 100),
+            excerpt: c.text.slice(0, 120),
           },
-        })),
-      };
+        };
+      });
     }
 
-    const cardsToCreate = parsedResult.flashcards.map((f) => ({
+    const cardsToCreate = validFlashcards.map((f) => ({
       courseId,
       userId,
       documentId,
-      front: f.front,
-      back: f.back,
-      topic: f.topic || topic || "General",
+      front: String(f.front).trim(),
+      back: String(f.back).trim(),
+      topic: typeof f.topic === "string" && f.topic.trim() ? f.topic.trim() : topic || "General",
       sourceCitation: f.citation ? JSON.stringify(f.citation) : null,
       easeFactor: 2.5,
       interval: 0,
@@ -200,9 +217,11 @@ ${context.slice(0, 16000)}`;
       nextReviewAt: new Date(), // due immediately for initial learning
     }));
 
-    await prisma.flashcard.createMany({
-      data: cardsToCreate,
-    });
+    if (cardsToCreate.length > 0) {
+      await prisma.flashcard.createMany({
+        data: cardsToCreate,
+      });
+    }
 
     const newCards = await prisma.flashcard.findMany({
       where: { courseId, userId },

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getGenerativeModel } from "@/lib/gemini";
+import { extractJsonFromLLM, invokeGeminiSafe } from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -207,12 +207,8 @@ Return STRICT, VALID JSON ONLY (no markdown blocks, no code fences):
 Course Passages:
 ${context.slice(0, 16000)}`;
 
-    const model = getGenerativeModel();
-    const result = await model.invoke(prompt);
-    const content =
-      typeof result.content === "string"
-        ? result.content
-        : JSON.stringify(result.content);
+    const aiRes = await invokeGeminiSafe(prompt);
+    const content = aiRes.text || "";
 
     let parsedQuiz = {
       title: `${course.title} Mastery Quiz`,
@@ -220,29 +216,47 @@ ${context.slice(0, 16000)}`;
     };
 
     try {
-      const cleanJson = content.replace(/```json/g, "").replace(/```/g, "").trim();
-      parsedQuiz = JSON.parse(cleanJson);
+      if (!content) throw new Error("Empty Gemini output");
+      const rawJson = extractJsonFromLLM(content);
+      const rawQuestions = Array.isArray(rawJson)
+        ? rawJson
+        : Array.isArray(rawJson?.questions)
+          ? rawJson.questions
+          : [];
+      const validQuestions = rawQuestions.filter(
+        (q: any) => q && typeof q.question === "string" && q.question.trim().length > 0
+      );
+      if (validQuestions.length === 0) {
+        throw new Error("No valid questions in Gemini JSON");
+      }
+      parsedQuiz = {
+        title: typeof rawJson?.title === "string" ? rawJson.title : `${course.title} Mastery Quiz`,
+        questions: validQuestions,
+      };
     } catch {
-      // Fallback questions if JSON parsing fails
+      // Fallback questions if Gemini is unavailable or JSON parsing fails
       parsedQuiz = {
         title: `${course.title} Concept Check`,
-        questions: chunks.slice(0, questionCount).map((c, i) => ({
-          type: "mcq",
-          question: `Regarding ${c.sectionHeading || "the text"}, what is the key takeaway?`,
-          options: [
-            c.text.slice(0, 60) + "...",
-            "None of the principles apply here",
-            "Extrapolated theoretical scenario",
-            "Opposite contradicting conclusion",
-          ],
-          correctAnswer: c.text.slice(0, 60) + "...",
-          explanation: `Directly stated in ${c.document.title}, page ${c.pageNumber}.`,
-          sourceCitation: {
-            docTitle: c.document.title,
-            page: c.pageNumber,
-            excerpt: c.text.slice(0, 120),
-          },
-        })),
+        questions: chunks.slice(0, questionCount).map((c) => {
+          const snippet = c.text.replace(/\s+/g, " ").trim().slice(0, 90);
+          return {
+            type: "mcq",
+            question: `According to ${c.document.title} (Page ${c.pageNumber}), which statement matches "${c.sectionHeading || "this section"}"?`,
+            options: [
+              snippet + "...",
+              "None of the concepts in this chapter apply",
+              "Only unverified external assumptions apply",
+              "Contradicts the stated material",
+            ],
+            correctAnswer: snippet + "...",
+            explanation: `Directly stated in ${c.document.title}, page ${c.pageNumber}.`,
+            sourceCitation: {
+              docTitle: c.document.title,
+              page: c.pageNumber,
+              excerpt: c.text.slice(0, 140),
+            },
+          };
+        }),
       };
     }
 

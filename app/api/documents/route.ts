@@ -435,6 +435,20 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
+    if (doc.chunks.length === 0) {
+      await prisma.document.update({
+        where: { id: documentId },
+        data: {
+          status: "failed",
+          errorMessage: doc.errorMessage || "No readable text chunks exist in this document.",
+        },
+      });
+      return NextResponse.json(
+        { error: "This document has no readable text chunks to re-index. Please delete it and upload a readable PDF or TXT file." },
+        { status: 400 }
+      );
+    }
+
     // Re-embed chunks and upsert to Pinecone
     const texts = doc.chunks.map((c) => c.text);
     const embeddings = await batchEmbedTexts(texts);

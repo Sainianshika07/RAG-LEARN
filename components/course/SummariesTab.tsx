@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 interface DocumentMeta {
   id: string;
   title: string;
+  chunkCount?: number;
+  status?: string;
 }
 
 interface SummaryData {
@@ -23,7 +25,8 @@ interface SummariesTabProps {
 }
 
 export function SummariesTab({ courseId, courseTitle, documents }: SummariesTabProps) {
-  const [selectedDocId, setSelectedDocId] = useState<string>(documents[0]?.id || "");
+  const readableDoc = documents.find((d) => (d.chunkCount ?? 1) > 0) || documents[0];
+  const [selectedDocId, setSelectedDocId] = useState<string>(readableDoc?.id || "");
   const [summaryData, setSummaryData] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

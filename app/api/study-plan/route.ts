@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getGenerativeModel } from "@/lib/gemini";
+import { extractJsonFromLLM, invokeGeminiSafe } from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -90,33 +90,35 @@ Return STRICT, VALID JSON ONLY (no markdown blocks, no code fences):
   ]
 }`;
 
-    const model = getGenerativeModel();
-    const result = await model.invoke(prompt);
-    const content =
-      typeof result.content === "string"
-        ? result.content
-        : JSON.stringify(result.content);
+    const aiRes = await invokeGeminiSafe(prompt);
+    const content = aiRes.text || "";
 
-    let parsedPlan = { plan: [] as any[] };
+    let planDays: any[] = [];
     try {
-      const cleanJson = content.replace(/```json/g, "").replace(/```/g, "").trim();
-      parsedPlan = JSON.parse(cleanJson);
+      if (!content) throw new Error("Empty Gemini output");
+      const rawJson = extractJsonFromLLM(content);
+      const rawPlan = Array.isArray(rawJson) ? rawJson : Array.isArray(rawJson?.plan) ? rawJson.plan : [];
+      planDays = rawPlan.filter((d: any) => d && typeof d.title === "string");
     } catch {
+      planDays = [];
+    }
+
+    if (planDays.length === 0) {
       // Fallback day-by-day plan
       const numDays = Math.min(diffDays, 7);
-      parsedPlan = {
-        plan: Array.from({ length: numDays }, (_, i) => ({
-          day: i + 1,
-          title: `Study Session ${i + 1}: ${topics[i % topics.length] || "Core Review"}`,
-          goal: `Deeply understand ${topics[i % topics.length] || "the fundamental principles"} from the course documents.`,
-          activities: [
-            "Read highlighted passages in course documents",
-            "Review due flashcards",
-            "Take concept verification quiz",
-          ],
-        })),
-      };
+      planDays = Array.from({ length: numDays }, (_, i) => ({
+        day: i + 1,
+        title: `Study Session ${i + 1}: ${topics[i % topics.length] || "Core Review"}`,
+        goal: `Deeply understand ${topics[i % topics.length] || "the fundamental principles"} from the course documents.`,
+        activities: [
+          "Read highlighted passages in course documents",
+          "Review due flashcards",
+          "Take concept verification quiz",
+        ],
+      }));
     }
+
+    const parsedPlan = { plan: planDays };
 
     // Save StudyPlan in Prisma
     const studyPlan = await prisma.studyPlan.create({

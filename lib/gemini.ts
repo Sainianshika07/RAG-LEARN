@@ -1,6 +1,6 @@
 
 function generateDeterministicEmbedding(text: string): number[] {
-  const dim = 768;
+  const dim = 3072;
   const vec = new Array(dim).fill(0);
   let hash = 0;
   for (let i = 0; i < text.length; i++) {
@@ -16,18 +16,79 @@ function generateDeterministicEmbedding(text: string): number[] {
 
 import { ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 
-function getGeminiApiKey(): string | undefined {
+export function getGeminiApiKey(): string | undefined {
   const candidates = [
     process.env.GOOGLE_GENAI_API_KEY,
     process.env.GEMINI_API_KEY,
     process.env.GOOGLE_API_KEY,
   ];
   for (const k of candidates) {
-    if (k && !k.includes("your-gemini-api-key") && !k.includes("dummy") && k.trim().length > 10) {
+    if (
+      k &&
+      !k.includes("your-gemini-api-key") &&
+      !k.includes("your_google_genai") &&
+      !k.includes("your_") &&
+      !k.includes("dummy") &&
+      k.trim().length > 10
+    ) {
       return k.trim();
     }
   }
   return undefined;
+}
+
+/**
+ * Safely extract a JSON object or array from an LLM response that may include markdown fences or surrounding prose.
+ */
+export function extractJsonFromLLM(raw: string): any {
+  const cleaned = raw.replace(/```json/gi, "").replace(/```/g, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const objStart = cleaned.indexOf("{");
+    const objEnd = cleaned.lastIndexOf("}");
+    const arrStart = cleaned.indexOf("[");
+    const arrEnd = cleaned.lastIndexOf("]");
+
+    if (arrStart !== -1 && (objStart === -1 || arrStart < objStart) && arrEnd > arrStart) {
+      return JSON.parse(cleaned.slice(arrStart, arrEnd + 1));
+    }
+    if (objStart !== -1 && objEnd > objStart) {
+      return JSON.parse(cleaned.slice(objStart, objEnd + 1));
+    }
+    throw new Error("No valid JSON found in LLM output");
+  }
+}
+
+/**
+ * Invoke Gemini 2.5 Flash safely, returning null when the API fails or quota is exceeded
+ * so callers can fall back to grounded local synthesis without throwing 500 errors.
+ */
+export async function invokeGeminiSafe(prompt: string): Promise<{ text: string | null; error?: string }> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    return { text: null, error: "Missing Gemini API key" };
+  }
+  try {
+    const model = new ChatGoogleGenerativeAI({
+      model: "gemini-2.5-flash",
+      apiKey,
+      temperature: 0.2,
+      maxRetries: 2,
+    });
+    const result = await model.invoke(prompt);
+    const content =
+      typeof result.content === "string"
+        ? result.content
+        : Array.isArray(result.content)
+          ? result.content.map((p: any) => (typeof p === "string" ? p : p?.text || "")).join("\n")
+          : JSON.stringify(result.content);
+    return { text: content };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn("Gemini generation fallback triggered:", msg);
+    return { text: null, error: msg };
+  }
 }
 
 // ─── Generation Model ─────────────────────────────────────────────────────────

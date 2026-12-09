@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getGeminiApiKey, invokeGeminiSafe } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ function sanitizeDbError(raw: string): string {
     .slice(0, 220);
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const dbUrl = process.env.DATABASE_URL || "";
   const isMongoProtocol = dbUrl.startsWith("mongodb://") || dbUrl.startsWith("mongodb+srv://");
   const hasPlaceholder =
@@ -24,9 +25,15 @@ export async function GET() {
     isMongoProtocol,
     hasPlaceholder,
     nextAuthUrl: process.env.NEXTAUTH_URL || null,
-    hasGeminiKey: Boolean(process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY),
+    hasGeminiKey: Boolean(getGeminiApiKey()),
     hasPineconeKey: Boolean(process.env.PINECONE_API_KEY),
   };
+
+  let aiCheck: { status: string; error?: string } | undefined;
+  if (request.nextUrl.searchParams.get("checkAi") === "1") {
+    const res = await invokeGeminiSafe("Reply with one word: OK");
+    aiCheck = res.text ? { status: "ok" } : { status: "error", error: res.error?.slice(0, 220) };
+  }
 
   try {
     const userCount = await prisma.user.count();
@@ -35,6 +42,7 @@ export async function GET() {
       database: "connected",
       userCount,
       env: envCheck,
+      ...(aiCheck ? { ai: aiCheck } : {}),
     });
   } catch (err: unknown) {
     const raw = err instanceof Error ? err.message : String(err);
@@ -44,6 +52,7 @@ export async function GET() {
         database: "disconnected",
         error: sanitizeDbError(raw),
         env: envCheck,
+        ...(aiCheck ? { ai: aiCheck } : {}),
       },
       { status: 500 }
     );
