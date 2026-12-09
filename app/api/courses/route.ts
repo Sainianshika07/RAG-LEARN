@@ -48,22 +48,24 @@ export async function GET() {
     });
 
     const now = new Date();
-    // Count due flashcards per course
-    const coursesWithStats = await Promise.all(
-      courses.map(async (c) => {
-        const dueFlashcards = await prisma.flashcard.count({
+    const courseIds = courses.map((c) => c.id);
+    const dueCountsRaw = courseIds.length > 0
+      ? await prisma.flashcard.groupBy({
+          by: ["courseId"],
           where: {
-            courseId: c.id,
+            courseId: { in: courseIds },
             userId,
             nextReviewAt: { lte: now },
           },
-        });
-        return {
-          ...c,
-          dueFlashcards,
-        };
-      })
-    );
+          _count: { _all: true },
+        })
+      : [];
+
+    const dueMap = new Map(dueCountsRaw.map((row) => [row.courseId, row._count._all]));
+    const coursesWithStats = courses.map((c) => ({
+      ...c,
+      dueFlashcards: dueMap.get(c.id) ?? 0,
+    }));
 
     return NextResponse.json({ courses: coursesWithStats });
   } catch (error: unknown) {

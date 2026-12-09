@@ -20,17 +20,36 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "courseId is required" }, { status: 400 });
     }
 
-    // 1. Quiz Scores Over Time & Accuracy
-    const attempts = await prisma.quizAttempt.findMany({
-      where: {
-        userId,
-        quiz: { courseId },
-      },
-      orderBy: { completedAt: "asc" },
-      include: {
-        quiz: { select: { title: true, topic: true, difficulty: true } },
-      },
-    });
+    const now = new Date();
+
+    // Run independent MongoDB queries in parallel to minimize latency
+    const [attempts, totalFlashcards, dueFlashcards, masteredFlashcards, studySessions] =
+      await Promise.all([
+        prisma.quizAttempt.findMany({
+          where: {
+            userId,
+            quiz: { courseId },
+          },
+          orderBy: { completedAt: "asc" },
+          include: {
+            quiz: { select: { title: true, topic: true, difficulty: true } },
+          },
+        }),
+        prisma.flashcard.count({
+          where: { courseId, userId },
+        }),
+        prisma.flashcard.count({
+          where: { courseId, userId, nextReviewAt: { lte: now } },
+        }),
+        prisma.flashcard.count({
+          where: { courseId, userId, repetitions: { gte: 3 } },
+        }),
+        prisma.studySession.findMany({
+          where: { courseId, userId },
+          orderBy: { createdAt: "desc" },
+          select: { durationMinutes: true, createdAt: true },
+        }),
+      ]);
 
     // 2. Identify Weak Topics from Quiz Attempts
     const topicStats: Record<string, { correct: number; total: number }> = {};
@@ -56,24 +75,6 @@ export async function GET(request: NextRequest) {
       }))
       .filter((t) => t.accuracy < 75)
       .sort((a, b) => a.accuracy - b.accuracy);
-
-    // 3. Flashcards Status
-    const now = new Date();
-    const totalFlashcards = await prisma.flashcard.count({
-      where: { courseId, userId },
-    });
-    const dueFlashcards = await prisma.flashcard.count({
-      where: { courseId, userId, nextReviewAt: { lte: now } },
-    });
-    const masteredFlashcards = await prisma.flashcard.count({
-      where: { courseId, userId, repetitions: { gte: 3 } },
-    });
-
-    // 4. Time Spent & Study Sessions
-    const studySessions = await prisma.studySession.findMany({
-      where: { courseId, userId },
-      orderBy: { createdAt: "desc" },
-    });
 
     const totalMinutes = studySessions.reduce(
       (acc, s) => acc + (s.durationMinutes || 0),

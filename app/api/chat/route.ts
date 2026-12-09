@@ -58,17 +58,15 @@ export async function POST(request: NextRequest) {
     const { courseId, message, mode, documentId, sessionId, topK } = validated.data;
     const startTime = Date.now();
 
-    // Verify course access
-    const course = await prisma.course.findFirst({
-      where: { id: courseId, userId },
-    });
+    // Verify course access and embed query in parallel
+    const searchQuery = extractSemanticSearchQuery(message);
+    const [course, queryVector] = await Promise.all([
+      prisma.course.findFirst({ where: { id: courseId, userId } }),
+      embedText(searchQuery),
+    ]);
     if (!course) {
       return NextResponse.json({ error: "Course not found" }, { status: 404 });
     }
-
-    // Embed Query with human language semantic enhancement
-    const searchQuery = extractSemanticSearchQuery(message);
-    const queryVector = await embedText(searchQuery);
     const namespace = `${userId}_${courseId}`;
 
     interface CitationItem {
@@ -232,49 +230,45 @@ Grounded AI Tutor Answer:`;
         activeSessionId = newSession.id;
       }
 
-      // Record User Message
-      await prisma.chatMessage.create({
-        data: {
-          sessionId: activeSessionId,
-          role: "user",
-          content: message,
-          mode,
-        },
-      });
-
-      // Record Assistant Message with Citations
-      await prisma.chatMessage.create({
-        data: {
-          sessionId: activeSessionId,
-          role: "assistant",
-          content: answer,
-          citations: JSON.stringify(citations),
-          mode,
-        },
-      });
-
-      // Record Eval Metrics
-      await prisma.rAGEvalMetrics.create({
-        data: {
-          sessionId: activeSessionId,
-          query: message,
-          faithfulness: evalMetrics.faithfulness,
-          answerRelevance: evalMetrics.answerRelevance,
-          contextRecall: evalMetrics.contextRecall,
-          latencyMs,
-          topK,
-        },
-      });
-
-      // Record Study Session activity (2 minutes per turn)
-      await prisma.studySession.create({
-        data: {
-          userId,
-          courseId,
-          durationMinutes: 2,
-          activityType: "chat",
-        },
-      });
+      // Persist User + Assistant messages, Eval Metrics, and Study Session in parallel
+      await Promise.all([
+        prisma.chatMessage.createMany({
+          data: [
+            {
+              sessionId: activeSessionId,
+              role: "user",
+              content: message,
+              mode,
+            },
+            {
+              sessionId: activeSessionId,
+              role: "assistant",
+              content: answer,
+              citations: JSON.stringify(citations),
+              mode,
+            },
+          ],
+        }),
+        prisma.rAGEvalMetrics.create({
+          data: {
+            sessionId: activeSessionId,
+            query: message,
+            faithfulness: evalMetrics.faithfulness,
+            answerRelevance: evalMetrics.answerRelevance,
+            contextRecall: evalMetrics.contextRecall,
+            latencyMs,
+            topK,
+          },
+        }),
+        prisma.studySession.create({
+          data: {
+            userId,
+            courseId,
+            durationMinutes: 2,
+            activityType: "chat",
+          },
+        }),
+      ]);
     } catch (saveErr) {
       console.warn("Could not persist chat message:", saveErr);
     }

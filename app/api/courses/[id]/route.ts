@@ -27,66 +27,65 @@ export async function GET(
     }
 
     const { id } = await params;
+    const now = new Date();
 
-    const course = await prisma.course.findFirst({
-      where: { id, userId },
-      include: {
-        documents: {
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            title: true,
-            fileName: true,
-            fileType: true,
-            fileSize: true,
-            pageCount: true,
-            chunkCount: true,
-            status: true,
-            errorMessage: true,
-            summary: true,
-            keyPoints: true,
-            createdAt: true,
-            updatedAt: true,
+    const [course, dueFlashcards] = await Promise.all([
+      prisma.course.findFirst({
+        where: { id, userId },
+        include: {
+          documents: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              title: true,
+              fileName: true,
+              fileType: true,
+              fileSize: true,
+              pageCount: true,
+              chunkCount: true,
+              status: true,
+              errorMessage: true,
+              createdAt: true,
+              updatedAt: true,
+            },
           },
-        },
-        quizzes: {
-          orderBy: { createdAt: "desc" },
-          include: {
-            _count: { select: { questions: true, attempts: true } },
-            attempts: {
-              orderBy: { completedAt: "desc" },
-              take: 1,
-              select: { score: true, maxScore: true, completedAt: true },
+          quizzes: {
+            orderBy: { createdAt: "desc" },
+            include: {
+              _count: { select: { questions: true, attempts: true } },
+              attempts: {
+                orderBy: { completedAt: "desc" },
+                take: 1,
+                select: { score: true, maxScore: true, completedAt: true },
+              },
+            },
+          },
+          studyPlans: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+          _count: {
+            select: {
+              documents: true,
+              quizzes: true,
+              flashcards: true,
+              chatSessions: true,
             },
           },
         },
-        studyPlans: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
+      }),
+      prisma.flashcard.count({
+        where: {
+          courseId: id,
+          userId,
+          nextReviewAt: { lte: now },
         },
-        _count: {
-          select: {
-            documents: true,
-            quizzes: true,
-            flashcards: true,
-            chatSessions: true,
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
     if (!course) {
       return NextResponse.json({ error: "Course not found" }, { status: 404 });
     }
-
-    const now = new Date();
-    const dueFlashcards = await prisma.flashcard.count({
-      where: {
-        courseId: id,
-        userId,
-        nextReviewAt: { lte: now },
-      },
-    });
 
     return NextResponse.json({
       course: {

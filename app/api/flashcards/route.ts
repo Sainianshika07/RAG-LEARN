@@ -258,27 +258,18 @@ export async function GET(request: NextRequest) {
 
     const now = new Date();
 
-    const flashcards = await prisma.flashcard.findMany({
-      where: {
-        courseId,
-        userId,
-        ...(dueOnly ? { nextReviewAt: { lte: now } } : {}),
-      },
+    const allCards = await prisma.flashcard.findMany({
+      where: { courseId, userId },
       orderBy: { nextReviewAt: "asc" },
     });
 
-    const totalCount = await prisma.flashcard.count({
-      where: { courseId, userId },
-    });
-
-    const dueCount = await prisma.flashcard.count({
-      where: { courseId, userId, nextReviewAt: { lte: now } },
-    });
+    const dueCards = allCards.filter((c) => c.nextReviewAt <= now);
+    const flashcards = dueOnly ? dueCards : allCards;
 
     return NextResponse.json({
       flashcards,
-      totalCount,
-      dueCount,
+      totalCount: allCards.length,
+      dueCount: dueCards.length,
     });
   } catch (error) {
     console.error("GET /api/flashcards error:", error);

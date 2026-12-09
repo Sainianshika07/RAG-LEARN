@@ -74,7 +74,7 @@ export async function invokeGeminiSafe(prompt: string): Promise<{ text: string |
       model: "gemini-2.5-flash",
       apiKey,
       temperature: 0.2,
-      maxRetries: 2,
+      maxRetries: 1,
     });
     const result = await model.invoke(prompt);
     const content =
