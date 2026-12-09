@@ -124,6 +124,14 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
+    async redirect({ url, baseUrl }) {
+      if (url.startsWith("/")) return `${baseUrl}${url}`;
+      const allowedFrontend = process.env.FRONTEND_URL || "https://frontend-nu-gold-27.vercel.app";
+      if (url.startsWith(baseUrl) || url.startsWith(allowedFrontend)) {
+        return url;
+      }
+      return baseUrl;
+    },
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
